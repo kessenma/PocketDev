@@ -1,4 +1,4 @@
-import { generateDeviceKeypair } from './crypto'
+import { newDeviceKeypair, saveDeviceKeypair } from './device-key'
 import { buildPocketDevAuthorizationHeader, normalizePairResponse, type PairResponse } from './auth'
 import { saveServer } from './storage'
 import { Platform } from 'react-native'
@@ -111,8 +111,9 @@ export async function pairWithServer(
   // Set secure mode before making the pairing request
   setSecureMode(secure)
 
-  // Generate a fresh keypair for this device
-  const keypair = generateDeviceKeypair()
+  // A fresh keypair for this pairing. Stored only once the agent accepts it, so a failed
+  // attempt doesn't replace the key of a server that's already paired.
+  const keypair = newDeviceKeypair()
   const publicKeyHex = Buffer.from(keypair.publicKey).toString('hex')
 
   // Bounded so an unreachable address (e.g. Tailscale off on this phone)
@@ -147,6 +148,7 @@ export async function pairWithServer(
   }
 
   const data = normalizePairResponse(await response.json())
+  await saveDeviceKeypair(keypair)
   saveServer(ip, port, data.deviceId, secure)
   return data
 }

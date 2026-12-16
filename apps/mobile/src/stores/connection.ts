@@ -4,6 +4,8 @@ import { PocketDevWebSocket } from '../services/websocket'
 import { buildWsUrl, unpairFromServer, setSecureMode, fetchLockStatus, wakeServer, registerPushToken } from '../services/api'
 import { getServer, clearAll, getPushNotificationsEnabled, getServerLocked, setServerLocked as persistServerLocked, type StoredServer } from '../services/storage'
 import { getApnsToken } from '../services/push-notifications'
+import { deleteDeviceKeypair, loadDeviceKeypair } from '../services/device-key'
+import { bytesToHex } from '@pocketdev/shared/crypto'
 import type { WsMessage } from '@pocketdev/shared/types'
 import { useTaskStore } from './tasks'
 import { useContainerStore } from './containers'
@@ -182,9 +184,13 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   unpair: () => {
     const { server, ws } = get()
     ws?.disconnect()
-    if (server) {
-      unpairFromServer(server.ip, server.port)
-    }
+    // Erase the device key after the (signed) unpair request has gone out — and only if it's
+    // still this server's key, in case another server gets paired in the meantime.
+    const keyToErase = loadDeviceKeypair().then((kp) => (kp ? bytesToHex(kp.publicKey) : null))
+    const unpaired = server ? unpairFromServer(server.ip, server.port) : Promise.resolve()
+    Promise.all([keyToErase, unpaired.catch(() => {})])
+      .then(([pub]) => (pub ? deleteDeviceKeypair(pub) : undefined))
+      .catch((e) => console.warn('[connection] Could not erase the device key:', e))
     useSetupStore.getState().resetForUnpair(server?.deviceId).catch(() => {})
     clearAll()
     set({ ws: null, server: null, status: 'disconnected' })

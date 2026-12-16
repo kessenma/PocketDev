@@ -43,6 +43,7 @@ import { initSetup, getServerKeypair } from './services/auth/setup.ts'
 import { getDb } from './db/index.ts'
 import { initFirewall } from './services/system/firewall.ts'
 import { startWakeServer } from './services/system/wake-server.ts'
+import { checkPlainAccess, plainAccessRefusal } from './services/system/https-front.ts'
 
 const PORT = Number(process.env.POCKETDEV_PORT ?? 4387)
 const HOST = process.env.POCKETDEV_HOST ?? '0.0.0.0'
@@ -63,7 +64,16 @@ const setupCode = initSetup()
 // Initialize firewall (no-op if POCKETDEV_FIREWALL_LOCK_ENABLED != true)
 initFirewall().then(startWakeServer)
 
+const ALLOW_PLAIN_LAN = process.env.POCKETDEV_ALLOW_PLAIN_LAN === '1'
+
 new Elysia()
+  // Once Tailscale Serve fronts this agent, refuse plain HTTP from the LAN/internet
+  // (see services/system/https-front.ts). Runs before routing, so it covers WebSocket upgrades too.
+  .onRequest(async ({ request, server }) => {
+    const remote = server?.requestIP(request)?.address
+    const decision = await checkPlainAccess(remote, { allowPlainLan: ALLOW_PLAIN_LAN })
+    if (!decision.allowed) return plainAccessRefusal(request, decision.httpsUrl)
+  })
   .onError(({ error }) => {
     if (error instanceof Error && error.message === 'Unauthorized') {
       console.warn('Rejected unauthorized WebSocket connection')

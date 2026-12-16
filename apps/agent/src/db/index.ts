@@ -324,6 +324,14 @@ export function insertDevice(id: string, publicKey: string, name: string | null,
   getDb().insert(schema.devices).values({ id, publicKey: publicKey, name, platform }).run()
 }
 
+export function setDeviceAuthVersion(id: string, version: number) {
+  getDb()
+    .update(schema.devices)
+    .set({ authVersion: version })
+    .where(eq(schema.devices.id, id))
+    .run()
+}
+
 export function updateDeviceLastSeen(id: string) {
   getDb()
     .update(schema.devices)

@@ -168,10 +168,11 @@ Port 4387 (Elysia)
 ## Security Model
 
 - Setup mode is temporary (15 min expiry, one-time use)
-- Device-based Ed25519 keypair authentication after pairing
+- Device-based Ed25519 keypair authentication after pairing; the phone's key lives in the Keychain (`apps/mobile/src/services/device-key.ts`)
 - No long-term shared secrets
 - Only `/setup` is exposed before pairing; disabled after
-- All WebSocket frames authenticated with device signature
+- Every HTTP request and WebSocket connection carries a single-use signed header (auth token v2: device id + timestamp + nonce, see `docs/connection/pairing-flow.md`); frames inside an open WebSocket are not signed individually, so transport encryption matters
+- Transport: HTTPS via Caddy (Linux + domain) or Tailscale Serve, or plain HTTP inside a tailnet. Once Tailscale Serve fronts the agent, plain HTTP from LAN/public addresses is refused (`services/system/https-front.ts`)
 - File operations restricted to `POCKETDEV_PROJECT_DIR` (path traversal protection)
 
 ## Docker Compose Dev Environment
