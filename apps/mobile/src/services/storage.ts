@@ -19,6 +19,7 @@ const KEYS = {
   SERVER_ID: 'server.id',
   SERVER_SECURE: 'server.secure',
   SERVER_LOCKED: 'server.locked',
+  SERVER_AUTH_VERSION: 'server.authVersion',
   RECENT_PROMPTS: 'recent.prompts',
   NEW_TASK_DRAFT: 'newTask.draft',
   WORKSPACE_NAV_EXPANDED: 'workspace.navExpanded',
@@ -40,14 +41,11 @@ export function setPushNotificationsEnabled(enabled: boolean) {
   getStorage().set(KEYS.PUSH_NOTIFICATIONS_ENABLED, enabled)
 }
 
-// --- Keypair ---
+// --- Legacy keypair ---
+// The device key now lives in the Keychain (services/device-key.ts). Older versions kept it
+// here; these two functions exist only to move it out once and erase it.
 
-export function saveKeypair(publicKey: Uint8Array, privateKey: Uint8Array) {
-  getStorage().set(KEYS.PUBLIC_KEY, Buffer.from(publicKey).toString('hex'))
-  getStorage().set(KEYS.PRIVATE_KEY, Buffer.from(privateKey).toString('hex'))
-}
-
-export function getStoredKeypair(): {
+export function readLegacyKeypair(): {
   publicKey: Uint8Array
   privateKey: Uint8Array
 } | null {
@@ -60,9 +58,13 @@ export function getStoredKeypair(): {
   }
 }
 
-export function clearKeypair() {
-  getStorage().remove(KEYS.PUBLIC_KEY)
-  getStorage().remove(KEYS.PRIVATE_KEY)
+export function removeLegacyKeypair() {
+  const mmkv = getStorage()
+  if (!mmkv.contains(KEYS.PRIVATE_KEY) && !mmkv.contains(KEYS.PUBLIC_KEY)) return
+  mmkv.remove(KEYS.PUBLIC_KEY)
+  mmkv.remove(KEYS.PRIVATE_KEY)
+  // MMKV appends; a removed value stays in the file until it is rewritten.
+  mmkv.trim()
 }
 
 // --- Server ---
@@ -98,6 +100,18 @@ export function clearServer() {
   getStorage().remove(KEYS.SERVER_ID)
   getStorage().remove(KEYS.SERVER_SECURE)
   getStorage().remove(KEYS.SERVER_LOCKED)
+  getStorage().remove(KEYS.SERVER_AUTH_VERSION)
+}
+
+// --- Auth header version the paired agent accepts (last seen in its /health) ---
+
+export function getServerAuthVersion(): 1 | 2 | null {
+  const v = getStorage().getNumber(KEYS.SERVER_AUTH_VERSION)
+  return v === 1 || v === 2 ? v : null
+}
+
+export function setServerAuthVersion(version: 1 | 2) {
+  getStorage().set(KEYS.SERVER_AUTH_VERSION, version)
 }
 
 // --- Server lock state ---
@@ -300,8 +314,9 @@ export function clearLegacyPrerequisitesReport() {
 
 // --- Clear All ---
 
+/** Clears app data. The device key is in the Keychain: erase it with deleteDeviceKeypair(). */
 export function clearAll() {
-  clearKeypair()
+  removeLegacyKeypair()
   clearServer()
   getStorage().remove(KEYS.RECENT_PROMPTS)
   getStorage().remove(KEYS.NEW_TASK_DRAFT)

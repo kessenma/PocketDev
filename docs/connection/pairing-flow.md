@@ -75,8 +75,11 @@ On successful pairing (`POST /PocketDev/pair`):
 
 ## Ed25519 Key Exchange
 
-- **Mobile**: Generates keypair on first launch via `@noble/ed25519`
-  - Private key stored in MMKV (encrypted at rest)
+- **Mobile**: Generates a keypair when pairing (`services/device-key.ts`)
+  - Kept in memory until the agent accepts the pairing, then stored in the Keychain
+    (`AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`: not in backups, never leaves the phone)
+  - Versions before auth v2 kept it as plain hex in MMKV; on first launch it's moved to the
+    Keychain and erased from MMKV (`trim()` so the bytes leave the file)
   - Public key sent during pairing
 - **Server**: Generates keypair on first boot
   - Stored in `server_config` SQLite table
@@ -84,26 +87,42 @@ On successful pairing (`POST /PocketDev/pair`):
 
 ## Post-Pairing Authentication
 
-All subsequent requests include a signed header:
+Every HTTP request and WebSocket connection carries a freshly signed header
+(`packages/shared/src/crypto/auth-token.ts`):
 
 ```
 Authorization: PocketDev <base64(JSON)>
 
-JSON payload:
+v2 (current):
 {
+  v: 2,
   deviceId: string,
-  timestamp: number,      // Current time in ms
-  signature: string       // Ed25519 signature of timestamp
+  timestamp: number,      // current time in ms
+  nonce: string,          // 16 random bytes, hex
+  signature: string       // Ed25519 over "pocketdev-auth-v2\n<deviceId>\n<timestamp>\n<nonce>"
 }
+
+v1 (legacy apps): { deviceId, timestamp, signature }   // signature over String(timestamp)
 ```
 
-**Validation** (server-side):
-1. Parse header format
-2. Decode base64 JSON
-3. Check timestamp within 30-second window
-4. Look up device by `deviceId` in database
-5. Verify Ed25519 signature using stored public key
-6. Update `lastSeen` timestamp
+**Validation** (`apps/agent/src/services/auth/auth.ts`, `verifyAuthHeader`):
+1. Parse and decode the header
+2. Timestamp within 30 seconds of the server clock
+3. Look up the device by `deviceId`
+4. v1 token from a device whose `auth_version` is 2 → rejected
+5. Verify the Ed25519 signature with the stored public key
+6. v2: reject a `(deviceId, nonce)` already seen in the last ~60 s (replay); record it;
+   first v2 token from a device raises its `auth_version` to 2
+7. Update `lastSeen`
+
+So a captured v2 header can't be reused, and once an updated app has connected, the
+replayable v1 format stops working for that device. Build a new header for every request.
+
+**Which version the app sends:** agents list `auth_versions: [1, 2]` in
+`GET /PocketDev/health`; agents from before v2 don't have the field and only check v1.
+The app asks once per session per server (`services/auth.ts`) and remembers the answer
+in MMKV (`server.authVersion`) for when the agent can't be asked. An app update can
+therefore ship before every agent has updated.
 
 ## ConnectScreen Flow
 

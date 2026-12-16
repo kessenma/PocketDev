@@ -1,67 +1,126 @@
-import { verify } from '@pocketdev/shared/crypto'
-import { getDevice, updateDeviceLastSeen } from '../../db/index.ts'
+import {
+  AUTH_MAX_SKEW_MS,
+  authTokenSignedMessage,
+  hexToBytes,
+  parseAuthToken,
+  verify,
+} from '@pocketdev/shared/crypto'
+import { getDevice, setDeviceAuthVersion, updateDeviceLastSeen } from '../../db/index.ts'
 
-type AuthToken = {
-  deviceId: string
-  timestamp: number
-  signature: string
-}
+export type AuthFailure =
+  | 'missing'
+  | 'malformed'
+  | 'expired'
+  | 'unknown_device'
+  | 'legacy_token_rejected'
+  | 'bad_signature'
+  | 'replayed'
 
-function fromHex(hex: string): Uint8Array {
-  const bytes = new Uint8Array(hex.length / 2)
-  for (let i = 0; i < hex.length; i += 2) {
-    bytes[i / 2] = parseInt(hex.substring(i, i + 2), 16)
+export type AuthResult = { ok: true; deviceId: string } | { ok: false; reason: AuthFailure; deviceId: string | null }
+
+// ─── Replay protection for v2 tokens ─────────────────────
+// Each (deviceId, nonce) is accepted once. A token is only valid while its timestamp
+// is within AUTH_MAX_SKEW_MS of now, so a nonce only needs remembering until then.
+const seenNonces = new Map<string, number>() // key → forget-after (ms)
+let lastPrune = 0
+const PRUNE_EVERY_MS = 10_000
+
+function pruneNonces(now: number) {
+  if (now - lastPrune < PRUNE_EVERY_MS) return
+  lastPrune = now
+  for (const [key, forgetAfter] of seenNonces) {
+    if (forgetAfter <= now) seenNonces.delete(key)
   }
-  return bytes
 }
 
-function decodeAuthToken(authHeader: string | null): AuthToken | null {
-  if (!authHeader) return null
+/** Test hook. */
+export function _resetReplayCache() {
+  seenNonces.clear()
+  lastPrune = 0
+}
 
+/**
+ * Verify a `PocketDev <token>` Authorization header.
+ *
+ * v2 tokens (nonce + device-bound signature) are single-use. v1 tokens (signature over the
+ * timestamp only) are still accepted from devices that have never sent v2, so app versions
+ * from before v2 keep working until they update; after a device's first v2 token its v1
+ * tokens are refused.
+ */
+export async function verifyAuthHeader(authHeader: string | null, now = Date.now()): Promise<AuthResult> {
+  if (!authHeader) return { ok: false, reason: 'missing', deviceId: null }
+
+  const token = parseAuthToken(authHeader)
+  if (!token) return { ok: false, reason: 'malformed', deviceId: null }
+  const { deviceId } = token
+
+  if (Math.abs(now - token.timestamp) > AUTH_MAX_SKEW_MS) return { ok: false, reason: 'expired', deviceId }
+
+  const device = getDevice(deviceId)
+  if (!device) return { ok: false, reason: 'unknown_device', deviceId }
+
+  const isV2 = token.v === 2
+  if (!isV2 && device.authVersion >= 2) return { ok: false, reason: 'legacy_token_rejected', deviceId }
+
+  let valid = false
   try {
-    const token = authHeader.replace(/^PocketDev\s+/i, '')
-    return JSON.parse(Buffer.from(token, 'base64').toString()) as AuthToken
+    valid = await verify(hexToBytes(token.signature), authTokenSignedMessage(token), hexToBytes(device.publicKey))
   } catch {
+    valid = false
+  }
+  if (!valid) return { ok: false, reason: 'bad_signature', deviceId }
+
+  if (isV2) {
+    // Check-and-record runs synchronously after the await above, so two concurrent
+    // requests carrying the same nonce can't both pass.
+    pruneNonces(now)
+    const key = `${deviceId}:${token.nonce}`
+    if (seenNonces.has(key)) return { ok: false, reason: 'replayed', deviceId }
+    seenNonces.set(key, token.timestamp + AUTH_MAX_SKEW_MS + 1_000)
+    if (device.authVersion < 2) setDeviceAuthVersion(deviceId, 2)
+  }
+
+  updateDeviceLastSeen(deviceId)
+  return { ok: true, deviceId }
+}
+
+// Elysia 1.4 runs a .ws() route's beforeHandle twice for one upgrade, with the same Request.
+// A single-use v2 token would pass the first time and look replayed the second, so WebSocket
+// upgrades verify once per Request object and share the result.
+const upgradeResults = new WeakMap<Request, Promise<AuthResult>>()
+
+export function verifyRequestOnce(request: Request): Promise<AuthResult> {
+  let result = upgradeResults.get(request)
+  if (!result) {
+    result = verifyAuthHeader(request.headers.get('authorization'))
+    upgradeResults.set(request, result)
+  }
+  return result
+}
+
+/** For WebSocket routes' beforeHandle (see verifyRequestOnce). */
+export async function authenticateWsUpgrade(request: Request): Promise<string | null> {
+  if (process.env.POCKETDEV_DEV_MODE === '1') return 'dev-device'
+  const result = await verifyRequestOnce(request)
+  if (!result.ok) {
+    console.warn(`[auth] WebSocket rejected (${result.reason}) deviceId=${result.deviceId ?? 'unknown'}`)
     return null
   }
+  return result.deviceId
 }
 
 export function parseDeviceIdFromAuthHeader(authHeader: string | null): string | null {
   if (process.env.POCKETDEV_DEV_MODE === '1') return 'dev-device'
-  return decodeAuthToken(authHeader)?.deviceId ?? null
+  return parseAuthToken(authHeader)?.deviceId ?? null
 }
 
 export async function authenticateRequest(authHeader: string | null): Promise<string | null> {
   if (process.env.POCKETDEV_DEV_MODE === '1') return 'dev-device'
 
-  const decoded = decodeAuthToken(authHeader)
-  if (!decoded) {
-    console.warn('[auth] Failed to decode auth token. Header present:', !!authHeader, 'Header prefix:', authHeader?.slice(0, 20))
+  const result = await verifyAuthHeader(authHeader)
+  if (!result.ok) {
+    console.warn(`[auth] Rejected (${result.reason}) deviceId=${result.deviceId ?? 'unknown'}`)
     return null
   }
-
-  const timeDiff = Math.abs(Date.now() - decoded.timestamp)
-  if (timeDiff > 30_000) {
-    console.warn(`[auth] Timestamp rejected: diff=${timeDiff}ms, deviceId=${decoded.deviceId}`)
-    return null
-  }
-
-  const device = getDevice(decoded.deviceId)
-  if (!device) {
-    console.warn(`[auth] Device not found: ${decoded.deviceId}`)
-    return null
-  }
-
-  const message = new TextEncoder().encode(String(decoded.timestamp))
-  const sigBytes = fromHex(decoded.signature)
-  const pubKeyBytes = fromHex(device.publicKey)
-
-  const valid = await verify(sigBytes, message, pubKeyBytes)
-  if (!valid) {
-    console.warn(`[auth] Signature verification failed for device ${decoded.deviceId}`)
-    return null
-  }
-
-  updateDeviceLastSeen(decoded.deviceId)
-  return decoded.deviceId
+  return result.deviceId
 }

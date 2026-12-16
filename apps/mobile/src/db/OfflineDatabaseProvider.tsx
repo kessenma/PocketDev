@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { open, type DB } from '@op-engineering/op-sqlite'
 import RNFS from 'react-native-fs'
 import { OFFLINE_SCHEMA_STATEMENTS } from './offlineSchema'
-import { getStoredKeypair } from '../services/storage'
+import { loadDeviceKeypair } from '../services/device-key'
 import { setOfflineStoreDb } from '../stores/offline'
 import { useOfflineStore } from '../stores/offline'
 
@@ -27,8 +27,8 @@ export function getOfflineDb(): DB | null {
   return _offlineDb
 }
 
-function deriveEncryptionKey(): string | undefined {
-  const keypair = getStoredKeypair()
+async function deriveEncryptionKey(): Promise<string | undefined> {
+  const keypair = await loadDeviceKeypair().catch(() => null)
   if (!keypair) return undefined
   // Use first 32 bytes of Ed25519 private key as 256-bit SQLCipher key (64 hex chars)
   return Buffer.from(keypair.privateKey.slice(0, 32)).toString('hex')
@@ -51,7 +51,7 @@ export default function OfflineDatabaseProvider({ children }: { children: React.
     }
 
     const dbExists = await RNFS.exists(dbPath)
-    const encryptionKey = deriveEncryptionKey()
+    const encryptionKey = await deriveEncryptionKey()
 
     try {
       const database = open({ name: 'offline.db', location: dbDir, ...(encryptionKey ? { encryptionKey } : {}) })

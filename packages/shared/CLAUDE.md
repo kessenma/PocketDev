@@ -36,7 +36,8 @@ src/
 │   ├── server-actions.ts Server metric, port, network types
 │   └── setup.ts        ToolCheck, PrerequisitesReport types
 └── crypto/         # Ed25519 operations
-    └── ed25519.ts      generateKeypair, sign, verify via @noble/ed25519
+    ├── ed25519.ts      generateKeypair, sign, verify via @noble/ed25519
+    └── auth-token.ts   Device auth header (v2: nonce + device-bound signature), parse/encode, hex helpers
 ```
 
 ## Wire Protocol

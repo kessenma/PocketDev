@@ -44,10 +44,12 @@ disconnected → connecting → connected
 Each connection attempt builds a fresh auth header:
 ```typescript
 const authHeader = await buildPocketDevAuthorizationHeader()
-// PocketDev <base64({ deviceId, timestamp, signature })>
+// PocketDev <base64({ v: 2, deviceId, timestamp, nonce, signature })>
 ```
 
-The timestamp is signed with the device's Ed25519 private key. Since the server validates within a 30-second window, the auth header is fresh per connection.
+The header is signed with the device's Ed25519 key (in the Keychain) over the device id,
+timestamp and a random nonce. The agent accepts it within 30 seconds and only once, so
+every connection and request needs its own. See [pairing-flow.md](pairing-flow.md#post-pairing-authentication).
 
 ## Connection Store State Machine
 

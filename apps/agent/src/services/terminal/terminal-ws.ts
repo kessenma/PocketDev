@@ -1,6 +1,5 @@
 import { Elysia } from 'elysia'
-import { verify } from '@pocketdev/shared/crypto'
-import { getDevice, updateDeviceLastSeen } from '../../db/index.ts'
+import { verifyRequestOnce } from '../auth/auth.ts'
 import { createTerminalSession, type TerminalSession } from './terminal.ts'
 
 // ─── Debug log ring buffer ──────────────────────────────
@@ -17,65 +16,23 @@ export function getTerminalDebugLog() {
   return [...debugLog]
 }
 
-/** Hex string to Uint8Array */
-function fromHex(hex: string): Uint8Array {
-  const bytes = new Uint8Array(hex.length / 2)
-  for (let i = 0; i < hex.length; i += 2) {
-    bytes[i / 2] = parseInt(hex.substring(i, i + 2), 16)
-  }
-  return bytes
-}
-
-/** Authenticate from auth header */
-async function authenticate(authHeader: string | null): Promise<string | null> {
+/** Authenticate the upgrade request (verified once per request: see verifyRequestOnce) */
+async function authenticate(request: Request): Promise<string | null> {
   if (process.env.POCKETDEV_DEV_MODE === '1') return 'dev-device'
-  if (!authHeader) {
-    dbg('[terminal-ws] No auth header')
+  const result = await verifyRequestOnce(request)
+  if (!result.ok) {
+    dbg(`[terminal-ws] Auth rejected (${result.reason}) deviceId=${result.deviceId ?? 'unknown'}`)
     return null
   }
-
-  try {
-    const token = authHeader.replace(/^PocketDev\s+/i, '')
-    const { deviceId, timestamp, signature } = JSON.parse(
-      Buffer.from(token, 'base64').toString(),
-    ) as { deviceId: string; timestamp: number; signature: string }
-
-    const timeDiff = Math.abs(Date.now() - timestamp)
-    if (timeDiff > 30_000) {
-      dbg(`[terminal-ws] Timestamp rejected: diff=${timeDiff}ms, deviceId=${deviceId}`)
-      return null
-    }
-
-    const device = getDevice(deviceId)
-    if (!device) {
-      dbg(`[terminal-ws] Device not found: ${deviceId}`)
-      return null
-    }
-
-    const message = new TextEncoder().encode(String(timestamp))
-    const sigBytes = fromHex(signature)
-    const pubKeyBytes = fromHex(device.publicKey)
-
-    const valid = await verify(sigBytes, message, pubKeyBytes)
-    if (!valid) {
-      dbg(`[terminal-ws] Signature verification failed for device ${deviceId}`)
-      return null
-    }
-
-    updateDeviceLastSeen(deviceId)
-    dbg(`[terminal-ws] Authenticated device: ${deviceId}`)
-    return deviceId
-  } catch (err) {
-    dbg(`[terminal-ws] Auth error: ${err}`)
-    return null
-  }
+  dbg(`[terminal-ws] Authenticated device: ${result.deviceId}`)
+  return result.deviceId
 }
 
 /** Elysia WebSocket plugin for interactive terminal */
 export const terminalWsRoutes = new Elysia()
   .ws('/ws/terminal', {
     async beforeHandle({ request }) {
-      const deviceId = await authenticate(request.headers.get('authorization'))
+      const deviceId = await authenticate(request)
       if (!deviceId) {
         throw new Error('Unauthorized')
       }

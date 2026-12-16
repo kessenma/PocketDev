@@ -6,7 +6,7 @@ import type {
   ContainerLogsStoppedEvent,
 } from '@pocketdev/shared/types'
 import { startTask, killTask, getTaskList, getProcess, continueTask } from '../tasks/task-manager.ts'
-import { authenticateRequest, parseDeviceIdFromAuthHeader } from '../auth/auth.ts'
+import { authenticateWsUpgrade, parseDeviceIdFromAuthHeader } from '../auth/auth.ts'
 import { DockerServiceError, getContainerLogs, startContainerLogsFollow, type ContainerLogsFollower } from '../system/docker.ts'
 import { checkAllPrerequisites } from '../cli-setup/prerequisites.ts'
 import { handleAnswer, handlePlanMessage, acceptPlan, denyPlan } from '../tasks/plan-manager.ts'
@@ -130,7 +130,7 @@ export function makeMessage<T>(type: WsMessage['type'], payload: T): WsMessage<T
 export const wsRoutes = new Elysia()
   .ws('/ws', {
     async beforeHandle({ request }) {
-      const deviceId = await authenticateRequest(request.headers.get('authorization'))
+      const deviceId = await authenticateWsUpgrade(request)
       if (!deviceId) {
         const parsedId = parseDeviceIdFromAuthHeader(request.headers.get('authorization'))
         console.warn(`[ws] beforeHandle: auth REJECTED for deviceId=${parsedId ?? 'unknown'}`)

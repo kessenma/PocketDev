@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `auth_version` integer DEFAULT 1 NOT NULL;

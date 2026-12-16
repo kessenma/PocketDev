@@ -8,7 +8,7 @@ React Native app for controlling AI coding agents on remote servers. Pair with a
 - **Bundler**: Rock CLI + Re.Pack/rspack (NOT Expo, NOT Metro)
 - **Navigation**: @react-navigation (native-stack + bottom-tabs)
 - **State**: Zustand 5
-- **Storage**: MMKV (general), react-native-keychain (secrets)
+- **Storage**: MMKV (general, unencrypted: no secrets), react-native-keychain (device key, sudo passwords, tokens)
 - **Crypto**: @noble/ed25519 (device keypair auth)
 - **Icons**: lucide-react-native
 - **Styling**: StyleSheet.create() + tokens from @pocketdev/shared/theme
@@ -89,11 +89,12 @@ RootStack (native-stack)
 | Service | Responsibility |
 |---|---|
 | `api.ts` | HTTP client for all agent REST endpoints (40+ functions) |
-| `auth.ts` | Builds signed `PocketDev-Authorization` header (device ID + Ed25519 signature) |
-| `crypto.ts` | Generates/retrieves device keypair via @noble/ed25519 |
+| `auth.ts` | Builds the signed auth header (v2: device ID + timestamp + nonce, Ed25519). New one per request |
+| `crypto.ts` | `signBytes()` with the device key |
+| `device-key.ts` | Device keypair in the Keychain (this-device-only); one-time move out of MMKV for older installs |
 | `websocket.ts` | `PocketDevWebSocket` class — auto-reconnect (10 attempts), ping interval, auth header, typed messages |
 | `secure-storage.ts` | OS keychain storage for sudo passwords |
-| `storage.ts` | MMKV storage for keypair, server info, drafts, cached directories, recent prompts |
+| `storage.ts` | MMKV storage for server info, drafts, cached directories, recent prompts (never secrets) |
 
 ## Design System (Bauhaus)
 <!-- Deep dive: docs/mobile/design-system.md -->

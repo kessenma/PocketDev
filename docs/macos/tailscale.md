@@ -78,6 +78,19 @@ Without Serve it still works: the agent listens on `0.0.0.0` and the QR uses
 the tailnet IP (`100.x.y.z:4387`, plain http, still encrypted by WireGuard).
 But **passkeys won't work**, and **Android release builds block cleartext**.
 
+### Once Serve is on, the plain port closes to the LAN
+
+With Serve active the agent refuses plain-HTTP requests from LAN and public
+addresses (`services/system/https-front.ts`): browsers are redirected to
+`https://<mac>.<tailnet>.ts.net`, the app gets `403 {"error":"https_required","url":…}`.
+On a home network plain HTTP is readable by anyone on the Wi‑Fi, terminal input
+and sudo passwords included. Still allowed: loopback (Serve itself, local tools)
+and tailnet addresses (already WireGuard-encrypted). This takes effect within
+30 s of turning Serve on, without restarting the agent. A phone paired by LAN
+address must re-pair. `POCKETDEV_ALLOW_PLAIN_LAN=1` turns the check off.
+Installing with `--tailscale-serve` goes further and binds the agent to
+`127.0.0.1`.
+
 ## How the agent picks the pairing address
 
 `choosePairingAddress()` in `apps/agent/src/services/system/tailscale.ts`,
