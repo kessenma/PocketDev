@@ -42,6 +42,8 @@ export type EventType =
   | 'pong'
   | 'server.locked'
   | 'server.unlocked'
+  | 'secret.requested'
+  | 'secret.resolved'
 
 export interface WsMessage<T = unknown> {
   type: CommandType | EventType
