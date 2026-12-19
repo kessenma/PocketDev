@@ -1,4 +1,3 @@
-import { statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import {
   newSecretRequestId,
@@ -19,23 +18,30 @@ import type {
 } from '@pocketdev/shared/types'
 import type { VaultConfig } from './config.ts'
 import { VaultError } from './errors.ts'
-import { resolveExecutable, type ResolvedExecutable } from './exec.ts'
+import { inspectExecutable, stageExecutable } from './exec.ts'
 import { signWithVault, type AuditLog, type PairedKeyStore, type VaultKeys } from './store.ts'
 
 export type Outcome =
   | { status: 'approved'; secret: string; approvalKeyId: string }
   | { status: 'denied' | 'expired' | 'cancelled' }
 
+export interface Staged {
+  /** The vault-owned copy of the executable, as hashed in the descriptor. */
+  path: string
+  cleanup: () => void
+}
+
 interface Entry {
   signed: SignedSecretRequest
-  resolved: ResolvedExecutable | null
+  staged: Staged | null
   settle: (o: Outcome) => void
   timer: ReturnType<typeof setTimeout>
 }
 
 export interface CreatedRequest {
   signed: SignedSecretRequest
-  resolved: ResolvedExecutable | null
+  /** Null for `reveal`. The caller removes it once an approved command has run. */
+  staged: Staged | null
   outcome: Promise<Outcome>
 }
 
@@ -79,18 +85,15 @@ export class RequestManager {
     if (kind === 'reveal' && argv.length > 0) throw new VaultError(400, 'reveal takes no command')
     if (kind !== 'reveal' && argv.length === 0) throw new VaultError(400, 'a command is required')
     const cwd = typeof input.cwd === 'string' ? input.cwd : ''
-    if (!isAbsolute(cwd)) throw new VaultError(400, 'cwd must be an absolute path')
-    try {
-      if (!statSync(cwd).isDirectory()) throw new Error()
-    } catch {
-      throw new VaultError(400, `cwd ${cwd} is not a directory`)
-    }
+    if (!isAbsolute(cwd) || cwd.length > 4096) throw new VaultError(400, 'cwd must be an absolute path')
     if (this.entries.size >= this.cfg.maxPending) throw new VaultError(429, 'too many pending requests')
 
-    let resolved: ResolvedExecutable | null = null
+    // Read the executable as the developer's user (this also checks cwd), so we can
+    // hash it now and later run exactly these bytes.
+    let inspected: Awaited<ReturnType<typeof inspectExecutable>> | null = null
     if (kind !== 'reveal') {
       try {
-        resolved = await resolveExecutable(argv[0]!, this.cfg)
+        inspected = await inspectExecutable(argv[0]!, cwd, this.cfg)
       } catch (err) {
         throw new VaultError(400, (err as Error).message)
       }
@@ -105,8 +108,8 @@ export class RequestManager {
       kind,
       name,
       argv,
-      executable: resolved?.path ?? null,
-      executableSha256: resolved?.sha256 ?? null,
+      executable: inspected?.path ?? null,
+      executableSha256: inspected?.sha256 ?? null,
       cwd,
       reason: cleanText(input.reason, 500),
       requester: { user, label: cleanText(input.label, 100) || null },
@@ -123,10 +126,11 @@ export class RequestManager {
       vaultSignature: await signWithVault(this.keys, vaultRequestSigningMessage(hash)),
     }
 
+    const staged = inspected ? stageExecutable(descriptor.id, inspected, this.cfg) : null
     let settle!: (o: Outcome) => void
     const outcome = new Promise<Outcome>((r) => (settle = r))
     const timer = setTimeout(() => this.finish(descriptor.id, { status: 'expired' }), timeout)
-    this.entries.set(descriptor.id, { signed, resolved, settle, timer })
+    this.entries.set(descriptor.id, { signed, staged, settle, timer })
     this.audit.write({
       event: 'requested',
       requestId: descriptor.id,
@@ -140,7 +144,7 @@ export class RequestManager {
       requester: descriptor.requester,
     })
     this.bump()
-    return { signed, resolved, outcome }
+    return { signed, staged, outcome }
   }
 
   /** The requester went away. */
@@ -241,6 +245,8 @@ export class RequestManager {
     if (!entry) return
     clearTimeout(entry.timer)
     this.entries.delete(id)
+    // An approved command still needs its copy; the server removes it after the run.
+    if (outcome.status !== 'approved') entry.staged?.cleanup()
     this.recent.push({ id, status: outcome.status, detail: null, at: Date.now() })
     this.audit.write({
       event: outcome.status,

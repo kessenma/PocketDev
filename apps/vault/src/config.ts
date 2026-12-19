@@ -78,7 +78,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     maxTimeoutMs: 15 * 60_000,
     maxPending: 20,
     maxRuntimeMs: 30 * 60_000,
-    maxExecutableBytes: 256 * 1024 * 1024,
+    maxExecutableBytes: 64 * 1024 * 1024,
     pairingTtlMs: 5 * 60_000,
   }
 }

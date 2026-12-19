@@ -10,7 +10,7 @@ import type {
 } from '@pocketdev/shared/types'
 import { VERSION, type VaultConfig } from './config.ts'
 import { VaultError } from './errors.ts'
-import { runApproved, stageExecutable } from './exec.ts'
+import { clearStaged, runApproved } from './exec.ts'
 import { Pairing } from './pairing.ts'
 import { RequestManager } from './requests.ts'
 import { AuditLog, ensureDataDir, loadOrCreateKeys, PairedKeyStore, type VaultKeys } from './store.ts'
@@ -81,7 +81,7 @@ export function startVault(cfg: VaultConfig): VaultServers {
   const handleRun = async (req: Request): Promise<Response> => {
     const body = await readJson<VaultRunRequest>(req)
     const created = await manager.create(body)
-    const { signed, resolved } = created
+    const { signed, staged } = created
     const id = signed.descriptor.id
     const enc = new TextEncoder()
     const toB64 = (c: Uint8Array) => Buffer.from(c).toString('base64')
@@ -118,12 +118,11 @@ export function startVault(cfg: VaultConfig): VaultServers {
             manager.setDetail(id, 'revealed')
             return
           }
-          const staged = await stageExecutable(id, resolved!, cfg)
           try {
             const result = await runApproved(
               {
                 kind: signed.descriptor.kind as 'run' | 'sudo',
-                executable: staged.path,
+                executable: staged!.path,
                 argv: signed.descriptor.argv,
                 cwd: signed.descriptor.cwd,
                 secret: outcome.secret,
@@ -136,7 +135,7 @@ export function startVault(cfg: VaultConfig): VaultServers {
             send({ type: 'exit', code: result.code, signal: result.signal })
             manager.setDetail(id, result.signal ? `killed by ${result.signal}` : `exit ${result.code}`)
           } finally {
-            staged.cleanup()
+            staged!.cleanup()
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err)
@@ -198,7 +197,7 @@ export function startVault(cfg: VaultConfig): VaultServers {
     }
   }
 
-  mkdirSync(cfg.execDir, { recursive: true, mode: 0o755 })
+  clearStaged(cfg)
   const adminServer = listenUnix(cfg.adminSocket, 0o600, adminFetch)
   const publicServer = listenUnix(cfg.publicSocket, 0o666, publicFetch)
 

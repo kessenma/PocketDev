@@ -73,6 +73,8 @@ describe('create', () => {
     await expectVaultError(() => manager.create(runRequest({ argv: ['relative/tool.sh'] })), 400)
     await expectVaultError(() => manager.create(runRequest({ argv: ['/does/not/exist'] })), 400)
     await expectVaultError(() => manager.create(runRequest({ cwd: 'relative' })), 400)
+    await expectVaultError(() => manager.create(runRequest({ cwd: '/does/not/exist' })), 400)
+    await expectVaultError(() => manager.create(runRequest({ argv: [cfg.root] })), 400)
     await expectVaultError(() => manager.create(runRequest({ kind: 'reveal', argv: [script] })), 400)
   })
 

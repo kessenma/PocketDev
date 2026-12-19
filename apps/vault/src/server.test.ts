@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SignedSecretRequest, VaultInfo, VaultPairingOffer, VaultPendingResponse } from '@pocketdev/shared/types'
 import type { VaultConfig } from './config.ts'
@@ -128,19 +128,44 @@ describe('secret run, end to end', () => {
     expect(cli.stdout()).toBe('')
   })
 
-  test('refuses to run an executable that changed after the request', async () => {
+  test('runs the bytes that were approved, even if the file changes afterwards', async () => {
     const phone = await pair()
     const tool = writeScript('tool.sh', 'echo original')
     const cli = capture()
     const running = runSecret(['run', 'k', '--', tool], cli.io, cfg.publicSocket)
     const req = await nextPending()
-    writeScript('tool.sh', 'echo swapped; cat')
+    // The copy is staged as soon as the request is made.
+    expect(readdirSync(cfg.execDir)).toEqual([req.descriptor.id])
+    writeScript('tool.sh', 'echo swapped')
     await call(cfg.publicSocket, `/v1/requests/${req.descriptor.id}/respond`, post(phone.approve(req, 's', vault.keys.boxPub)))
-    expect(await running).toBe(EXIT.error)
-    expect(cli.stdout()).toBe('')
-    expect(cli.stderr()).toContain('changed after the request')
-    const snap = await call<VaultPendingResponse>(cfg.publicSocket, '/v1/pending?since=0')
-    expect(snap.body.resolved[0]!.status).toBe('failed')
+    expect(await running).toBe(0)
+    expect(cli.stdout()).toBe('original\n')
+    expect(readdirSync(cfg.execDir)).toEqual([])
+  })
+
+  test('a denied request removes its staged copy', async () => {
+    const phone = await pair()
+    const running = runSecret(['run', 'k', '--', writeScript('tool.sh', 'true')], capture().io, cfg.publicSocket)
+    const req = await nextPending()
+    await call(cfg.publicSocket, `/v1/requests/${req.descriptor.id}/respond`, post(phone.deny(req, false)))
+    await running
+    expect(readdirSync(cfg.execDir)).toEqual([])
+  })
+
+  test('the command runs in the requested directory', async () => {
+    const phone = await pair()
+    const sub = join(cfg.root, 'work dir')
+    mkdirSync(sub)
+    const tool = writeScript('pwd.sh', 'read s; pwd -P')
+    const cli = capture()
+    const body = JSON.stringify({ kind: 'run', name: 'k', argv: [tool], cwd: sub, reason: '' })
+    const res = fetch('http://vault/v1/run', { method: 'POST', body, unix: cfg.publicSocket } as RequestInit)
+    const req = await nextPending()
+    await call(cfg.publicSocket, `/v1/requests/${req.descriptor.id}/respond`, post(phone.approve(req, 's', vault.keys.boxPub)))
+    const lines = (await (await res).text()).trim().split('\n').map((l) => JSON.parse(l))
+    const out = lines.filter((l) => l.type === 'stdout').map((l) => Buffer.from(l.data, 'base64').toString()).join('')
+    expect(out.trim()).toBe(realpathSync(sub))
+    void cli
   })
 
   test('reveal prints the value', async () => {
@@ -185,18 +210,18 @@ describe('secret run, end to end', () => {
 })
 
 describe('buildCommand', () => {
-  test('runs as the configured user with a clean environment', () => {
+  test('runs as the configured user with a clean environment, entering cwd as that user', () => {
     const other = { ...cfg, sameUser: false, runAs: 'dev', runAsHome: '/Users/dev' }
-    const cmd = buildCommand({ kind: 'run', executable: '/x/tool', argv: ['/orig/tool', 'a'] }, other)
+    const cmd = buildCommand({ kind: 'run', executable: '/x/tool', argv: ['/orig/tool', 'a'], cwd: '/Users/dev/proj' }, other)
     expect(cmd.slice(0, 7)).toEqual(['/usr/bin/sudo', '-n', '-u', 'dev', '--', '/usr/bin/env', '-i'])
     expect(cmd).toContain('HOME=/Users/dev')
     expect(cmd.find((a) => a.startsWith('PATH='))).toStartWith('PATH=/usr/bin:/bin')
-    expect(cmd.slice(-2)).toEqual(['/x/tool', 'a'])
+    expect(cmd.slice(-4)).toEqual(['pocketdev-vault', '/Users/dev/proj', '/x/tool', 'a'])
   })
 
   test('sudo kind always asks sudo for the password', () => {
-    const cmd = buildCommand({ kind: 'sudo', executable: '/x/tool', argv: ['/orig/tool', 'a'] }, cfg)
-    expect(cmd).toEqual(['/usr/bin/sudo', '-k', '-S', '-p', '', '--', '/x/tool', 'a'])
+    const cmd = buildCommand({ kind: 'sudo', executable: '/x/tool', argv: ['/orig/tool', 'a'], cwd: '/tmp' }, cfg)
+    expect(cmd.slice(-9)).toEqual(['/tmp', '/usr/bin/sudo', '-k', '-S', '-p', '', '--', '/x/tool', 'a'])
   })
 })
 
