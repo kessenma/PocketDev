@@ -195,6 +195,17 @@ platform :ios do
     sh("cd ../.. && node scripts/bump-ios-version.js bump major")
   end
 
+  desc "Renew and install App Store signing (certificate + profile) with match, signed in with the App Store Connect API key"
+  lane :certs do
+    api_key = app_store_connect_api_key(
+      key_id: ENV['APP_STORE_CONNECT_API_KEY_ID'],
+      issuer_id: ENV['APP_STORE_CONNECT_ISSUER_ID'],
+      key_filepath: app_store_connect_key_path!
+    )
+    # The passphrase comes from MATCH_PASSWORD, or from the login keychain if match saved it there before.
+    match(type: "appstore", api_key: api_key, readonly: false)
+  end
+
   desc "Upload pre-built IPA from Rock to TestFlight"
   lane :upload_rock_testflight do |options|
     # Default to the Rock-generated IPA location, but allow override

@@ -41,6 +41,7 @@ Deep-dive documentation lives in `docs/` — see each CLAUDE.md for links to rel
 - `docs/app-icon/` — Shared icon generation pipeline (iOS, Android, web)
 - `docs/agent/update-system.md` — Self-update mechanism, version tracking, rollback
 - `docs/repo-history/` — Git history persistence, file embeddings, task-commit linkage, AI integration
+- `docs/secrets/STATUS.md` — Secret requests (agents ask for secrets, approve on phone): status, design, pick-up notes
 
 ## Key Commands
 
