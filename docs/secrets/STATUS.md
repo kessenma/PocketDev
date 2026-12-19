@@ -24,7 +24,7 @@ This file is the pick-up point if a work session drops. Keep it current.
 2. **The test Mac mini runs PR #1's agent** behind Tailscale Serve.
 3. **The fastlane `certs` lane** renews App Store signing with `match`, signed in with the App Store Connect API key.
 4. **Fixed an agent crash in PR #1.** After upgrading, the agent crashed on its second boot, because migration 0011 was missing from `migrationChecks` (commit 8f9f2ef). The test mini has run since its upgrade without a restart, so it hasn't hit this yet.
-5. **The secret-request feature, minus the phone UI** (checklist below).
+5. **The secret-request feature**, built and tested apart from a run on a real device (checklist below).
 
 ## Next
 
@@ -107,7 +107,7 @@ The approval screen remains the real protection. Deny any request you don't reco
 - [x] Vault install and uninstall scripts for macOS and Linux, with `--dry-run` (`scripts/vault/`)
 - [x] Agent: bridge to the vault socket, `secret_requests` table (migration 0012), push, WebSocket events, `/api/secrets/*` routes, with tests
 - [x] Real agent and real vault tested end to end with a scripted phone: pairing, relay, approval, the command getting the secret, replay rejected
-- [ ] Mobile: vault pairing (QR), Secure Enclave approval key behind Face ID, request screen, push routing, remembered secrets
+- [x] Mobile: vault pairing (QR), Secure Enclave approval key behind Face ID, request screen, push routing, remembered secrets. 29 tests pass and the Simulator build compiles. **Not yet run on a device:** pairing, Face ID signing and the Secure Enclave path are untested.
 - [x] Agent skill for Hermes, Claude Code and Codex (`apps/vault/skill/SKILL.md`)
 - [ ] Install on the test Mac mini and try it from the phone, first with a dev build, then TestFlight
 
@@ -135,4 +135,7 @@ Each step here changes the mini or needs a password. Do them in order:
 - **Migration numbers clash.** The uncommitted automations work in the main checkout (`feat/automations-and-dx-upgrades`) also adds a migration 0011. One of them needs renumbering when the branches meet, and the new number must go into `migrationChecks`.
 - **The agent installers don't install the vault yet.** It's a separate script, so it can be reviewed on its own first.
 - **Exit codes don't reach the agent's records.** After an approval, the exit code ("exit 0") reaches the `secret` command and the vault's audit log, but the agent's record keeps `detail: null`.
+- **Domain-matched Passwords autofill.** The secret field offers Passwords autofill, but suggestions only match a domain once the app has an Associated Domains `webcredentials` entitlement.
+- **No pairing deep link, on purpose.** Pairing works only from an in-app QR scan, so a link on a web page can't make the phone pin a compromised agent's keys.
+- **The mobile Jest suite has 10 failing suites that predate this work.** Among them are the keychain import chain through `device-key.ts`, a missing `BauhausBadge` and `getNewTaskDraft`. A clean checkout fails the same way.
 - **Later work:** standing approvals (15 minutes, or always for one script hash), secrets stored in the vault, `--env NAME`, and a Servers page in the console.
