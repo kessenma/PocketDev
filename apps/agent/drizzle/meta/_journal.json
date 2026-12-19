@@ -85,6 +85,13 @@
       "when": 1797443278580,
       "tag": "0011_device_auth_version",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797711870067,
+      "tag": "0012_secret_requests",
+      "breakpoints": true
     }
   ]
 }

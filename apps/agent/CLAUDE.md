@@ -17,6 +17,7 @@ Schema files are in `src/db/schema/`:
 - `plans.ts` + `plan_steps` + `plan_questions` + `plan_messages` — Agent plan lifecycle
 - `tool-paths.ts` — Detected CLI tools (claude, codex, etc.)
 - `admin-accounts.ts` — Web console admin (email + bcrypt password hash)
+- `secret-requests.ts` — Secret requests relayed from the vault (descriptor, status; never a secret)
 
 ### Migration Workflow
 
@@ -51,6 +52,15 @@ All routes are prefixed with `/PocketDev/`:
 - `/PocketDev/ws/terminal` — Interactive terminal WebSocket
 - `/PocketDev/preview/*` — Dev server reverse proxy
 - `/PocketDev/*` (catch-all) — Console SPA static files
+
+## Secret Requests
+
+Programs on the server ask for secrets through a separate vault process (its own OS user, `apps/vault`); the person approves on the phone. The agent is an untrusted relay. See [docs/secrets/STATUS.md](../../docs/secrets/STATUS.md).
+
+- `src/services/secrets/vault-client.ts` — HTTP over the vault's unix socket (`POCKETDEV_VAULT_SOCKET`, default `/var/db/pocketdev-vault/run/vault.sock` on macOS, `/var/lib/pocketdev-vault/run/vault.sock` on Linux)
+- `src/services/secrets/vault-bridge.ts` — Long-polls the vault, checks the vault signature on each request, stores it, broadcasts `secret.requested`/`secret.resolved`, pushes `{ type: 'secret_request', requestId }` (no details: the push relay can read payloads). Started from `index.ts`; checks for the socket every 30s
+- `src/services/secrets/records.ts` — DB row ↔ `SecretRequestRecord`
+- `src/routes/secrets.ts` — `/api/secrets/vault`, `/api/secrets/vault/pair`, `/api/secrets/requests[/:id[/respond]]`
 
 ## Console SPA
 

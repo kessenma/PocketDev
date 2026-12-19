@@ -56,6 +56,8 @@ type EventType =
   | 'plan.agent_message'          // Agent message in plan chat
   | 'plan.step_updated'           // Plan step status changed
   | 'plan.resolved'               // Plan completed/denied
+  | 'secret.requested'            // A program on the server asks for a secret
+  | 'secret.resolved'             // A secret request was approved/denied/expired/cancelled
   | 'pong'                        // Keepalive response
 ```
 
@@ -138,6 +140,33 @@ type EventType =
 { plan_id: string, resolution: 'approved' | 'denied' | 'completed' }
 ```
 
+### Secret Requests
+
+See [docs/secrets/STATUS.md](../secrets/STATUS.md) for the flow and trust model. The agent only
+relays: requests are signed by the vault, answers by the phone, and secrets are sealed to the vault.
+
+```typescript
+// secret.requested (event) — SecretRequestedEvent
+{ request: SecretRequestRecord }
+
+// secret.resolved (event) — SecretResolvedEvent
+{ id: string, status: SecretRequestStatus, detail: string | null }
+```
+
+Answers go over HTTP, not the WebSocket (a dropped socket would lose them). All routes need the
+device `Authorization` header:
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/PocketDev/api/secrets/vault` | — | `VaultStatus` (never fails; `reachable: false` when no vault) |
+| POST | `/PocketDev/api/secrets/vault/pair` | `VaultPairRequest` | `VaultPairResult`; vault errors passed through, 502 if unreachable |
+| GET | `/PocketDev/api/secrets/requests` | — | `{ requests: SecretRequestRecord[] }`: live pending + 20 most recent resolved, newest first |
+| GET | `/PocketDev/api/secrets/requests/:id` | — | `{ request }`, or 404 |
+| POST | `/PocketDev/api/secrets/requests/:id/respond` | `SecretApproval` | `{ status, detail }`; 404 unknown, 409 not pending, 410 expired, vault errors passed through, 502 if unreachable |
+
+Push notifications for a new request carry only `{ type: 'secret_request', requestId }`: the relay
+and Apple can read push payloads, so the phone fetches the details with `GET /secrets/requests/:id`.
+
 ## Type Definitions Location
 
 All shared types are in `packages/shared/src/types/`:
@@ -154,3 +183,4 @@ All shared types are in `packages/shared/src/types/`:
 | `server-actions.ts` | ServerMetric, ServerPortEntry, ServerNetworkEntry |
 | `setup.ts` | ToolCheck, PrerequisitesReport |
 | `capabilities.ts` | ModelProvider, ProviderAvailability |
+| `secrets.ts` | SecretRequestDescriptor, SecretRequestRecord, SecretApproval, SealedSecret, VaultStatus, VaultPairRequest |

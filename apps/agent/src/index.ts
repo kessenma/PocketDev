@@ -32,6 +32,7 @@ import { scriptRoutes } from './routes/scripts.ts'
 import { envRoutes } from './routes/envs.ts'
 import { offlineSnapshotRoutes } from './routes/offline-snapshots.ts'
 import { pushTokenRoutes } from './routes/push-token.ts'
+import { secretRoutes } from './routes/secrets.ts'
 import { bugsRoutes } from './routes/bugs.ts'
 import { attachmentRoutes } from './routes/attachments.ts'
 import { screenshotRoutes } from './services/preview/preview-screenshot.ts'
@@ -44,6 +45,7 @@ import { getDb } from './db/index.ts'
 import { initFirewall } from './services/system/firewall.ts'
 import { startWakeServer } from './services/system/wake-server.ts'
 import { checkPlainAccess, plainAccessRefusal } from './services/system/https-front.ts'
+import { startVaultBridge } from './services/secrets/vault-bridge.ts'
 
 const PORT = Number(process.env.POCKETDEV_PORT ?? 4387)
 const HOST = process.env.POCKETDEV_HOST ?? '0.0.0.0'
@@ -63,6 +65,10 @@ const setupCode = initSetup()
 
 // Initialize firewall (no-op if POCKETDEV_FIREWALL_LOCK_ENABLED != true)
 initFirewall().then(startWakeServer)
+
+// Relay secret requests from the vault (if one is installed) to paired phones.
+// Checks for the vault socket every 30s, so installing the vault later needs no restart.
+startVaultBridge().catch((err) => console.error('[secrets] vault bridge failed to start:', err))
 
 const ALLOW_PLAIN_LAN = process.env.POCKETDEV_ALLOW_PLAIN_LAN === '1'
 
@@ -119,6 +125,7 @@ new Elysia()
       .use(envRoutes)
       .use(offlineSnapshotRoutes)
       .use(pushTokenRoutes)
+      .use(secretRoutes)
       .use(bugsRoutes)
       .use(attachmentRoutes)
       .use(fileRoutes)

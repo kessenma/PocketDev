@@ -1,7 +1,7 @@
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { Database } from 'bun:sqlite'
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator'
-import { eq, desc, sql, count } from 'drizzle-orm'
+import { eq, desc, sql, count, and, ne, inArray } from 'drizzle-orm'
 import { mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import * as schema from './schema/index.ts'
@@ -142,6 +142,7 @@ export function getDb() {
           const cols = sqlite.query('PRAGMA table_info(devices)').all() as { name: string }[]
           return cols.some((c) => c.name === 'auth_version')
         }],
+        [1797711870067, '0012_secret_requests', () => existingTables.some((t) => t.name === 'secret_requests')],
       ]
 
       // Clear any bogus stamps (far-future, legacy_bootstrap, etc.)
@@ -311,6 +312,7 @@ export type AdminAccountRow = typeof schema.adminAccounts.$inferSelect
 export type PasskeyCredentialRow = typeof schema.passkeyCredentials.$inferSelect
 export type EnvVarRow = typeof schema.envVars.$inferSelect
 export type DeviceOfflineSnapshotRow = typeof schema.deviceOfflineSnapshots.$inferSelect
+export type SecretRequestRow = typeof schema.secretRequests.$inferSelect
 export type ConsoleUserRole = 'owner' | 'admin' | 'member'
 export type ConsoleUserStatus = 'active' | 'pending' | 'denied' | 'revoked'
 
@@ -1132,4 +1134,52 @@ export function getPushLog(limit = 100): typeof schema.pushLog.$inferSelect[] {
     .orderBy(sql`sentAt DESC`)
     .limit(limit)
     .all()
+}
+
+// ─── Secret request operations ───────────────────────────
+
+export function getSecretRequestRow(id: string): SecretRequestRow | undefined {
+  return getDb().select().from(schema.secretRequests).where(eq(schema.secretRequests.id, id)).get()
+}
+
+export function getPendingSecretRequestRows(): SecretRequestRow[] {
+  return getDb()
+    .select()
+    .from(schema.secretRequests)
+    .where(eq(schema.secretRequests.status, 'pending'))
+    .orderBy(desc(schema.secretRequests.createdAt))
+    .all()
+}
+
+export function getRecentResolvedSecretRequestRows(limit = 20): SecretRequestRow[] {
+  return getDb()
+    .select()
+    .from(schema.secretRequests)
+    .where(ne(schema.secretRequests.status, 'pending'))
+    .orderBy(desc(schema.secretRequests.createdAt))
+    .limit(limit)
+    .all()
+}
+
+export function getSecretRequestRowsByIds(ids: string[]): SecretRequestRow[] {
+  if (ids.length === 0) return []
+  return getDb().select().from(schema.secretRequests).where(inArray(schema.secretRequests.id, ids)).all()
+}
+
+export function insertSecretRequestRow(row: typeof schema.secretRequests.$inferInsert) {
+  getDb().insert(schema.secretRequests).values(row).onConflictDoNothing().run()
+}
+
+export function setSecretRequestPushed(id: string, pushedAt: number) {
+  getDb().update(schema.secretRequests).set({ pushedAt }).where(eq(schema.secretRequests.id, id)).run()
+}
+
+/** Resolve a request if it is still pending. Returns true when this call changed it. */
+export function resolveSecretRequestRow(id: string, status: string, detail: string | null, resolvedAt: number): boolean {
+  const res = getDb()
+    .update(schema.secretRequests)
+    .set({ status, detail, resolvedAt })
+    .where(and(eq(schema.secretRequests.id, id), eq(schema.secretRequests.status, 'pending')))
+    .run() as unknown as { changes?: number }
+  return (res?.changes ?? 0) > 0
 }
