@@ -29,6 +29,7 @@ const KEYS = {
   ONDEVICE_AI_INDEX_CACHE_PREFIX: 'ondeviceai.indexCache',
   LEGACY_PREREQUISITES_REPORT: 'setup.prerequisitesReport',
   PUSH_NOTIFICATIONS_ENABLED: 'push.notificationsEnabled',
+  VAULT_TRUST_PREFIX: 'vault.trust',
 } as const
 
 // --- Push notifications ---
@@ -39,6 +40,49 @@ export function getPushNotificationsEnabled(): boolean {
 
 export function setPushNotificationsEnabled(enabled: boolean) {
   getStorage().set(KEYS.PUSH_NOTIFICATIONS_ENABLED, enabled)
+}
+
+// --- Secret vault trust (per server) ---
+// The vault's public keys, pinned when the phone paired with it by scanning its QR code.
+// Public data, so MMKV is fine; the approval private key lives in the Secure Enclave.
+// Kept across unpairing from the agent: the vault pairing is separate from the agent's.
+
+export interface PinnedVault {
+  /** Vault Ed25519 key that signs requests. */
+  vaultSignPub: string
+  /** Vault X25519 key that secrets are sealed to. */
+  vaultBoxPub: string
+  vaultKeyId: string
+  /** Fingerprint of this phone's approval key, as the vault registered it. */
+  approvalKeyId: string
+  /** Keychain tag of this phone's approval key. */
+  approvalKeyTag: string
+  /** Vault host name from the QR code. */
+  host: string
+  pairedAt: number
+}
+
+function vaultTrustKey(serverKey: string): string {
+  return `${KEYS.VAULT_TRUST_PREFIX}.${serverKey}`
+}
+
+export function getPinnedVault(serverKey: string): PinnedVault | null {
+  const raw = getStorage().getString(vaultTrustKey(serverKey))
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw) as PinnedVault
+    return typeof v.vaultSignPub === 'string' && typeof v.vaultBoxPub === 'string' ? v : null
+  } catch {
+    return null
+  }
+}
+
+export function savePinnedVault(serverKey: string, vault: PinnedVault) {
+  getStorage().set(vaultTrustKey(serverKey), JSON.stringify(vault))
+}
+
+export function removePinnedVault(serverKey: string) {
+  getStorage().remove(vaultTrustKey(serverKey))
 }
 
 // --- Legacy keypair ---

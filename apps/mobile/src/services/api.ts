@@ -84,6 +84,12 @@ import type {
   UpdateEnvVarRequest,
   BulkUpsertEnvVarsRequest,
   BulkUpsertEnvVarsResponse,
+  SecretApproval,
+  SecretRequestRecord,
+  SecretRequestStatus,
+  VaultPairRequest,
+  VaultPairResult,
+  VaultStatus,
 } from '@pocketdev/shared/types'
 
 // Module-level HTTPS flag — set once when connection is established
@@ -1728,3 +1734,68 @@ export async function wipeAttachments(ip: string, port: number): Promise<void> {
   if (!response.ok) throw new Error(`Failed to wipe attachments (${response.status})`)
 }
 
+
+// ─── Secret requests ───────────────────────────────────────────────
+// The agent only relays: requests are signed by the vault and checked on the phone
+// (services/secret-approval.ts), and secrets are sealed to the vault before they leave.
+
+async function readSecretsError(response: Response, fallback: string): Promise<string> {
+  const data = await response.json().catch(() => null) as { error?: unknown } | null
+  return typeof data?.error === 'string' && data.error ? data.error : `${fallback} (${response.status})`
+}
+
+export async function fetchVaultStatus(ip: string, port: number): Promise<VaultStatus> {
+  const response = await fetch(apiUrl(ip, port, '/secrets/vault'), {
+    headers: { Authorization: await buildPocketDevAuthorizationHeader() },
+  })
+  if (!response.ok) throw new Error(await readSecretsError(response, 'Failed to read vault status'))
+  return response.json() as Promise<VaultStatus>
+}
+
+export async function postVaultPair(ip: string, port: number, body: VaultPairRequest): Promise<VaultPairResult> {
+  const response = await fetch(apiUrl(ip, port, '/secrets/vault/pair'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: await buildPocketDevAuthorizationHeader(),
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw new Error(await readSecretsError(response, 'Vault pairing failed'))
+  return response.json() as Promise<VaultPairResult>
+}
+
+export async function fetchSecretRequests(ip: string, port: number): Promise<SecretRequestRecord[]> {
+  const response = await fetch(apiUrl(ip, port, '/secrets/requests'), {
+    headers: { Authorization: await buildPocketDevAuthorizationHeader() },
+  })
+  if (!response.ok) throw new Error(await readSecretsError(response, 'Failed to load secret requests'))
+  const data = (await response.json()) as { requests: SecretRequestRecord[] }
+  return data.requests
+}
+
+export async function fetchSecretRequest(ip: string, port: number, id: string): Promise<SecretRequestRecord> {
+  const response = await fetch(apiUrl(ip, port, `/secrets/requests/${encodeURIComponent(id)}`), {
+    headers: { Authorization: await buildPocketDevAuthorizationHeader() },
+  })
+  if (!response.ok) throw new Error(await readSecretsError(response, 'Failed to load the secret request'))
+  const data = (await response.json()) as { request: SecretRequestRecord }
+  return data.request
+}
+
+export async function postSecretResponse(
+  ip: string,
+  port: number,
+  approval: SecretApproval,
+): Promise<{ status: SecretRequestStatus; detail: string | null }> {
+  const response = await fetch(apiUrl(ip, port, `/secrets/requests/${encodeURIComponent(approval.requestId)}/respond`), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: await buildPocketDevAuthorizationHeader(),
+    },
+    body: JSON.stringify(approval),
+  })
+  if (!response.ok) throw new Error(await readSecretsError(response, 'The answer was not accepted'))
+  return response.json() as Promise<{ status: SecretRequestStatus; detail: string | null }>
+}

@@ -27,6 +27,7 @@ import DangerZoneCard from '../components/settings-screen/DangerZoneCard'
 import PushNotificationsCard from '../components/settings-screen/PushNotificationsCard'
 import OnDeviceAICard from '../components/settings-screen/OnDeviceAICard'
 import BugReportCard from '../components/settings-screen/BugReportCard'
+import SecretVaultCard from '../components/secrets/SecretVaultCard'
 import type { CodeSubTabOption } from '../components/code-screen/navigation/types'
 
 type SettingsTab = 'server' | 'app'
@@ -191,6 +192,10 @@ export default function SettingsScreen({ navigation }: Props) {
                 serverLocked={serverLocked}
                 lockLoading={lockLoading}
                 onLock={handleLock}
+              />
+              <SecretVaultCard
+                onPair={() => navigation.getParent()?.navigate('VaultPairing')}
+                onOpenRequest={(requestId) => navigation.getParent()?.navigate('SecretRequest', { requestId })}
               />
               <ServerHealthSummaryCard
                 onViewHealth={() => navigation.getParent()?.navigate('ServerHealth')}

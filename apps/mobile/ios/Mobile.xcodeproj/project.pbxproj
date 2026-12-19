@@ -10,6 +10,8 @@
 		0C80B921A6F3F58F76C31292 /* libPods-Mobile.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-Mobile.a */; };
 		13B07FBC1A68108700A75B9A /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13B07FB01A68108700A75B9A /* AppDelegate.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
+		14CDC1EA75FB95F791D44142 /* SecureApprovalKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 280F9D1D5D0B71078ED55EB5 /* SecureApprovalKey.swift */; };
+		20088E09F98283D856441F6F /* SecureApprovalKey.m in Sources */ = {isa = PBXBuildFile; fileRef = 4C24098DBA5BF71AC9081783 /* SecureApprovalKey.m */; };
 		249DBA7F80174DE289FB1FA2 /* Stardom-Regular.woff in Resources */ = {isa = PBXBuildFile; fileRef = 4187FDB1A5B5420CB6A41868 /* Stardom-Regular.woff */; };
 		2B2EE212DD694D70A4A0BA28 /* Britney-Variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 328E2C9BA3A9415FAC535C83 /* Britney-Variable.ttf */; };
 		2F7E8D52D5ADDB542114DADA /* APNsDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43785ABADA529FC94AEAE66E /* APNsDiagnostics.swift */; };
@@ -38,10 +40,12 @@
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = Mobile/Info.plist; sourceTree = "<group>"; };
 		13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = Mobile/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		144A5103BF9F43CFB122C9C2 /* Geist-VariableFont_wght.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "Geist-VariableFont_wght.ttf"; path = "../assets/fonts/Geist-VariableFont_wght.ttf"; sourceTree = "<group>"; };
+		280F9D1D5D0B71078ED55EB5 /* SecureApprovalKey.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SecureApprovalKey.swift; path = Mobile/SecureApprovalKey.swift; sourceTree = "<group>"; };
 		328E2C9BA3A9415FAC535C83 /* Britney-Variable.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "Britney-Variable.ttf"; path = "../assets/fonts/Britney-Variable.ttf"; sourceTree = "<group>"; };
 		3B4392A12AC88292D35C810B /* Pods-Mobile.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Mobile.debug.xcconfig"; path = "Target Support Files/Pods-Mobile/Pods-Mobile.debug.xcconfig"; sourceTree = "<group>"; };
 		4187FDB1A5B5420CB6A41868 /* Stardom-Regular.woff */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "Stardom-Regular.woff"; path = "../assets/fonts/Stardom-Regular.woff"; sourceTree = "<group>"; };
 		43785ABADA529FC94AEAE66E /* APNsDiagnostics.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = APNsDiagnostics.swift; path = Mobile/APNsDiagnostics.swift; sourceTree = "<group>"; };
+		4C24098DBA5BF71AC9081783 /* SecureApprovalKey.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = SecureApprovalKey.m; path = Mobile/SecureApprovalKey.m; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-Mobile.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Mobile.release.xcconfig"; path = "Target Support Files/Pods-Mobile/Pods-Mobile.release.xcconfig"; sourceTree = "<group>"; };
 		5890320FA4FE471A9D8FEEE3 /* GeistMono-VariableFont_wght.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = "GeistMono-VariableFont_wght.ttf"; path = "../assets/fonts/GeistMono-VariableFont_wght.ttf"; sourceTree = "<group>"; };
 		5DCACB8F33CDC322A6C60F78 /* libPods-Mobile.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-Mobile.a"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -85,6 +89,8 @@
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 				43785ABADA529FC94AEAE66E /* APNsDiagnostics.swift */,
 				5E6A328BC4176242AC156ADB /* APNsDiagnostics.m */,
+				280F9D1D5D0B71078ED55EB5 /* SecureApprovalKey.swift */,
+				4C24098DBA5BF71AC9081783 /* SecureApprovalKey.m */,
 			);
 			name = Mobile;
 			sourceTree = "<group>";
@@ -326,6 +332,8 @@
 				13B07FBC1A68108700A75B9A /* AppDelegate.swift in Sources */,
 				2F7E8D52D5ADDB542114DADA /* APNsDiagnostics.swift in Sources */,
 				D56BCF8989881C0910DF6E6A /* APNsDiagnostics.m in Sources */,
+				14CDC1EA75FB95F791D44142 /* SecureApprovalKey.swift in Sources */,
+				20088E09F98283D856441F6F /* SecureApprovalKey.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

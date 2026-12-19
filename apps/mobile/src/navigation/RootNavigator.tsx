@@ -12,6 +12,8 @@ import ProjectsScreen from '../screens/ProjectsScreen'
 import GitHistoryScreen from '../screens/GitHistoryScreen'
 import ServerDebugScreen from '../screens/ServerDebugScreen'
 import ServerHealthScreen from '../screens/ServerHealthScreen'
+import SecretRequestScreen from '../screens/SecretRequestScreen'
+import VaultPairingScreen from '../screens/VaultPairingScreen'
 import MainTabs from './MainTabs'
 import { useConnectionStore } from '../stores/connection'
 import type { RootStackParamList } from './types'
@@ -131,6 +133,16 @@ export default function RootNavigator() {
         name="ServerHealth"
         component={ServerHealthScreen}
         options={{ title: 'Server Health' }}
+      />
+      <Stack.Screen
+        name="SecretRequest"
+        component={SecretRequestScreen}
+        options={{ title: 'Secret Request', presentation: 'modal' }}
+      />
+      <Stack.Screen
+        name="VaultPairing"
+        component={VaultPairingScreen}
+        options={{ title: 'Secret Vault' }}
       />
     </Stack.Navigator>
   )

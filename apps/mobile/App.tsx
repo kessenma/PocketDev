@@ -12,7 +12,8 @@ import { ToastProvider } from './src/hooks/useToast'
 import TaskDatabaseProvider from './src/db/TaskDatabaseProvider'
 import OfflineDatabaseProvider from './src/db/OfflineDatabaseProvider'
 import RootNavigator from './src/navigation/RootNavigator'
-import { navigationRef } from './src/navigation/ref'
+import { flushPendingNavigation, navigationRef } from './src/navigation/ref'
+import { routeNotificationData } from './src/navigation/notification-routing'
 import { useConnectionStore } from './src/stores/connection'
 import notifee, { EventType } from '@notifee/react-native'
 import { AppState, Platform, StyleSheet } from 'react-native'
@@ -44,19 +45,14 @@ function AppInner() {
 
     const unsubscribe = notifee.onForegroundEvent(({ type, detail }) => {
       if (type === EventType.PRESS) {
-        const taskId = detail.notification?.data?.taskId as string | undefined
-        if (taskId && navigationRef.isReady()) {
-          navigationRef.navigate('TaskDetail' as any, { taskId } as any)
-        }
+        routeNotificationData(detail.notification?.data)
       }
     })
 
-    // Handle tap when app was fully closed
+    // Handle tap when app was fully closed. This can resolve before the navigator is ready,
+    // so the intent is queued and run from NavigationContainer onReady.
     notifee.getInitialNotification().then((initialNotification) => {
-      const taskId = initialNotification?.notification?.data?.taskId as string | undefined
-      if (taskId && navigationRef.isReady()) {
-        navigationRef.navigate('TaskDetail' as any, { taskId } as any)
-      }
+      routeNotificationData(initialNotification?.notification?.data)
     }).catch(() => {})
 
     return () => unsubscribe()
@@ -65,6 +61,7 @@ function AppInner() {
   return (
     <NavigationContainer
       ref={navigationRef}
+      onReady={flushPendingNavigation}
       theme={{
         dark: false,
         colors: {

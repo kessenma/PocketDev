@@ -12,6 +12,8 @@ export type RootStackParamList = {
   GitHistory: undefined
   ServerDebug: undefined
   ServerHealth: undefined
+  SecretRequest: { requestId: string }
+  VaultPairing: undefined
 }
 
 export type MainTabParamList = {

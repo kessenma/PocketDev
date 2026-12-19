@@ -48,6 +48,17 @@ target 'Mobile' do
       # :ccache_enabled => true
     )
 
+    # Some pods (and their resource bundles) still declare iOS 9-12 deployment targets,
+    # which current Xcode SDKs reject. Raise them to the app's minimum.
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |config|
+        current = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        if current && current.to_f < min_ios_version_supported.to_f
+          config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios_version_supported
+        end
+      end
+    end
+
     installer.pods_project.targets.each do |target|
       next unless target.name == 'RNReanimated'
 

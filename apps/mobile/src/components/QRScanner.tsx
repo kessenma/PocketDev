@@ -20,11 +20,14 @@ export interface QRScanResult {
 
 interface Props {
   visible: boolean
-  onScan: (result: QRScanResult) => void
+  onScan?: (result: QRScanResult) => void
   onClose: () => void
+  /** For other QR formats: return true to accept the raw value and stop scanning. */
+  acceptRaw?: (value: string) => boolean
+  hint?: string
 }
 
-export default function QRScanner({ visible, onScan, onClose }: Props) {
+export default function QRScanner({ visible, onScan, onClose, acceptRaw, hint }: Props) {
   const { colors } = useTheme()
   const device = useCameraDevice('back')
   const { hasPermission, requestPermission } = useCameraPermission()
@@ -37,6 +40,11 @@ export default function QRScanner({ visible, onScan, onClose }: Props) {
       const value = codes[0]?.value
       if (!value) return
 
+      if (acceptRaw) {
+        if (acceptRaw(value)) setScanned(true)
+        return
+      }
+
       try {
         const data = JSON.parse(value) as Record<string, unknown>
         if (
@@ -45,7 +53,7 @@ export default function QRScanner({ visible, onScan, onClose }: Props) {
           typeof data.code === 'string'
         ) {
           setScanned(true)
-          onScan({ host: data.host, port: data.port, code: data.code, secure: data.secure === true })
+          onScan?.({ host: data.host, port: data.port, code: data.code, secure: data.secure === true })
         }
       } catch {
         // Not a valid PocketDev QR code — ignore
@@ -99,7 +107,7 @@ export default function QRScanner({ visible, onScan, onClose }: Props) {
             <View style={styles.overlay}>
               <View style={styles.scanFrame} />
               <Text style={styles.hint}>
-                Point at a PocketDev QR code
+                {hint ?? 'Point at a PocketDev QR code'}
               </Text>
             </View>
           </>

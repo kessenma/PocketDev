@@ -14,6 +14,8 @@ import { usePlanStore } from './plan'
 import { useNewTaskDraftStore } from './new-task-draft'
 import { useScriptsStore } from './scripts'
 import { navigationRef } from '../navigation/ref'
+import { useSecretsStore } from './secrets'
+import { AppState } from 'react-native'
 
 export interface ConnectionEvent {
   timestamp: number
@@ -139,6 +141,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
         if (status === 'connected') {
           useNewTaskDraftStore.getState().loadCapabilities()
           useTaskStore.getState().refreshFromServer().catch(() => {})
+          // The agent doesn't replay events on reconnect: pick up secret requests missed meanwhile.
+          useSecretsStore.getState().fetchAll().catch(() => {})
           // Re-register push token on every connect (token may have rotated)
           if (getPushNotificationsEnabled()) {
             const s = get().server
@@ -192,10 +196,18 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       .then(([pub]) => (pub ? deleteDeviceKeypair(pub) : undefined))
       .catch((e) => console.warn('[connection] Could not erase the device key:', e))
     useSetupStore.getState().resetForUnpair(server?.deviceId).catch(() => {})
+    useSecretsStore.getState().reset()
     clearAll()
     set({ ws: null, server: null, status: 'disconnected' })
   },
 }))
+
+/** Open a new secret request right away when the app is in use and no request is showing. */
+function openSecretRequestIfIdle(requestId: string | undefined) {
+  if (!requestId || AppState.currentState !== 'active' || !navigationRef.isReady()) return
+  if (navigationRef.getCurrentRoute()?.name === 'SecretRequest') return
+  navigationRef.navigate('SecretRequest', { requestId })
+}
 
 function handleWsMessage(message: WsMessage) {
   const tasks = useTaskStore.getState()
@@ -275,6 +287,15 @@ function handleWsMessage(message: WsMessage) {
       break
     case 'plan.resolved':
       usePlanStore.getState().handlePlanResolved(message.payload as any)
+      break
+    case 'secret.requested': {
+      const event = message.payload as import('@pocketdev/shared/types').SecretRequestedEvent
+      useSecretsStore.getState().handleRequested(event)
+      openSecretRequestIfIdle(event.request?.descriptor?.id)
+      break
+    }
+    case 'secret.resolved':
+      useSecretsStore.getState().handleResolved(message.payload as import('@pocketdev/shared/types').SecretResolvedEvent)
       break
   }
 
