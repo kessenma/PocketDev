@@ -20,7 +20,7 @@ export type SecretRequestKind =
   | 'reveal'
 
 export interface SecretRequester {
-  /** OS user the request came from, as the vault saw it. */
+  /** OS user the request came from, as the `secret` command reported it. Not verified. */
   user: string
   /** Optional free-text label the requester gave (e.g. "hermes: dns agent"). Not verified. */
   label: string | null
@@ -199,6 +199,8 @@ export interface VaultRunRequest {
   cwd: string
   reason: string
   label?: string | null
+  /** The caller's OS user name, as the CLI reports it. Not verified. */
+  user?: string
   /** How long to wait for an answer. The vault caps it. */
   timeoutMs?: number
 }
