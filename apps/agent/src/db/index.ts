@@ -138,6 +138,10 @@ export function getDb() {
           }
           return cols.some((c) => c.name === 'script_name')
         }],
+        [1797443278580, '0011_device_auth_version', () => {
+          const cols = sqlite.query('PRAGMA table_info(devices)').all() as { name: string }[]
+          return cols.some((c) => c.name === 'auth_version')
+        }],
       ]
 
       // Clear any bogus stamps (far-future, legacy_bootstrap, etc.)
