@@ -8,6 +8,7 @@ Mobile-first interface for controlling AI coding agents on remote servers. Insta
 apps/web/              TanStack Start + Vite (landing page, install script hosting, dashboard)
 apps/agent/            Bun + Elysia server agent (installed on target servers)
 apps/mobile/           React Native + Rock CLI + Re.Pack/rspack
+apps/vault/            Bun secret vault (own OS user) + `secret` CLI for agents
 packages/shared/       Theme tokens, Zod schemas, wire protocol types, crypto utilities
 packages/db/           Drizzle ORM schema + migrations (Postgres - web app DB)
 ```
@@ -19,6 +20,7 @@ Each app/package has its own CLAUDE.md with detailed architecture:
 - `apps/mobile/CLAUDE.md` — Screens, navigation, stores, services, Bauhaus design system
 - `apps/agent/CLAUDE.md` — Server database, routes, build & bundle
 - `apps/agent/console/CLAUDE.md` — Console SPA pages, components, API client
+- `apps/vault/CLAUDE.md` — Secret vault: sockets, request/approval rules, install
 - `apps/web/CLAUDE.md` — Landing page routes and components
 - `packages/shared/CLAUDE.md` — Wire protocol types, theme tokens, schema, crypto
 - `packages/db/CLAUDE.md` — Web app PostgreSQL schema
