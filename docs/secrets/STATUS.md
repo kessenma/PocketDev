@@ -21,20 +21,29 @@ This file is the pick-up point if a work session drops. Keep it current.
    - The phone's Ed25519 device key moved from MMKV to the iOS Keychain.
    - Sign-in uses a one-time challenge from the agent, replacing a signature over the time that was valid for 30 seconds.
    - Once Tailscale Serve fronts the agent, it stops accepting plain HTTP.
-2. **The test Mac mini runs PR #1's agent** behind Tailscale Serve.
+2. **The test Mac mini runs this branch's agent** behind Tailscale Serve, updated Dec 19 2026. It has the crash fix and the secrets relay, and it restarted cleanly twice.
 3. **The fastlane `certs` lane** renews App Store signing with `match`, signed in with the App Store Connect API key.
-4. **Fixed an agent crash in PR #1.** After upgrading, the agent crashed on its second boot, because migration 0011 was missing from `migrationChecks` (commit 8f9f2ef). The test mini has run since its upgrade without a restart, so it hasn't hit this yet.
+4. **Fixed an agent crash in PR #1.** After upgrading, the agent crashed on its second boot, because migration 0011 was missing from `migrationChecks` (commit 8f9f2ef).
 5. **The secret-request feature**, built and tested apart from a run on a real device (checklist below).
 
 ## Next
 
-1. **TestFlight build.** The Apple Distribution certificate and the App Store profile expired in Nov 2026.
-   - Run `bundle exec fastlane certs` from `apps/mobile/ios`, then `pnpm deploy:ios:beta` from the repo root.
-   - `MATCH_GIT_URL` isn't needed, because the Matchfile defaults to the certs repo.
-   - `MATCH_PASSWORD` is the passphrase chosen when the certs repo was first encrypted. fastlane keeps it in the login keychain of a Mac where match ran before. Otherwise, put it in `apps/mobile/ios/fastlane/.env`, which git ignores.
-   - If the passphrase is lost, the certs repo can be emptied and re-run with a new one. Everything stored there has expired, so nothing is lost.
-2. **Pair the iPhone with the test server.** The phone needs Tailscale.
-3. **Build the secret-request feature** (below).
+1. **Install the vault on the test mini.** It needs the mini's admin password, so run it in a terminal on the mini (steps below).
+2. **Install TestFlight build 1.0.21 (22) on the iPhone** once its export compliance question is answered in App Store Connect. Then pair it with the test server (the phone needs Tailscale) and pair the vault.
+3. **Try a request end to end**, then teach Hermes the skill.
+
+### Renewing App Store signing (next due Dec 2027)
+
+- Run `bundle exec fastlane certs` from `apps/mobile/ios`, then `pnpm deploy:ios:beta` from the repo root.
+- `MATCH_GIT_URL` isn't needed, because the Matchfile defaults to the certs repo.
+- `MATCH_PASSWORD` is the passphrase chosen when the certs repo was first encrypted. fastlane keeps it in the login keychain of a Mac where match ran before. Otherwise, put it in `apps/mobile/ios/fastlane/.env`, which git ignores.
+- **match won't replace an expired certificate by itself.** It stops with "Your certificate '….cer' is not valid". When that happens:
+  1. Delete the expired `.cer`, `.p12` and the App Store profile from the certs repo, then commit and push.
+  2. Run `certs` again. It creates a new certificate and profile.
+  3. If the new profile's name ends in a number, an expired profile with the plain name is still on the developer portal. Delete the expired one, run `MATCH_FORCE=true bundle exec fastlane certs`, then delete the numbered one. The build looks up the plain name.
+- **fastlane may report a failed upload that worked.** fastlane 2.235 treats any `ERROR:` line from Apple's uploader as a failure, such as `Failed to create URL for 'CDUploaderStateInfoResumeFilePath'`. If the same output says `UPLOAD SUCCEEDED`, the build reached App Store Connect.
+- **Each build needs an export compliance answer** before testers can install it. The Info.plist doesn't set `ITSAppUsesNonExemptEncryption`, so App Store Connect asks for every build.
+- Don't use `fastlane match nuke`. It revokes every distribution certificate on the team, including the one other apps on the team use.
 
 ## Design
 

@@ -87,6 +87,14 @@ Increment version number (minor)
 
 Increment version number (major)
 
+### ios certs
+
+```sh
+[bundle exec] fastlane ios certs
+```
+
+Renew and install App Store signing (certificate + profile) with match, signed in with the App Store Connect API key
+
 ### ios upload_rock_testflight
 
 ```sh
